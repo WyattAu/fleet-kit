@@ -1,0 +1,16 @@
+[package]
+name = "fleet-kit"
+description = "The fleet control-plane contract (ADR-0039): registry-write leases, job specifications with address-based results. Transport arrives with eventbusd."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true
