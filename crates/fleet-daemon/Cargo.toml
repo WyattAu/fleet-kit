@@ -1,0 +1,16 @@
+[package]
+name = "fleet-daemon"
+description = "The fleet daemon: emits health-signal envelopes per node; job dispatch over eventbusd arrives with the MVP increment (ADR-0039). Tenant contract: must not breach hosting01's memory budget."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+fleet-kit = { path = "../fleet-kit" }
+
+[lints]
+workspace = true

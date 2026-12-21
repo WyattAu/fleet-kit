@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "fleet-daemon"
+version = "0.1.0"
+dependencies = [
+ "fleet-kit",
+]
+
+[[package]]
 name = "fleet-kit"
 version = "0.1.0"
 
