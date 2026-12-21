@@ -2,13 +2,16 @@
 //! health-signal envelopes on a fixed cadence. The daemon owns the
 //! clock and the IO; the contract crate stays pure.
 //!
-//! MVP increment: single-shot health-signal emission as estate.data v1
-//! envelopes (`fleet-kit.health.v1`) to a file or stdout. eventbusd
-//! transport and job dispatch arrive next; the envelope shape is the
-//! stable part.
+//! The daemon holds a fleet-kit lease on `node:<name>` for its whole
+//! life: a second daemon on the same node refuses to start (the
+//! incident-27 lease discipline applied to daemons). Loop mode
+//! re-emits and renews each tick; loop termination is by signal (the
+//! supervisor's kill is the stop mechanism, per the watchdog
+//! doctrine).
 
-use fleet_kit::HealthSignal;
+use fleet_kit::{HealthSignal, LeaseError, LeaseTable};
 use std::process::exit;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct Args {
     node: String,
@@ -58,20 +61,15 @@ fn parse_args(args: &[String]) -> Args {
     parsed
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let parsed = parse_args(&args);
-    if parsed.node == "unknown" {
-        eprintln!("usage: fleet-daemon --node <name> [--out <path>] [--interval <secs>]");
-        exit(2);
-    }
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let signal = HealthSignal::new(&parsed.node, now);
+fn emit(signal: &HealthSignal, out: &str) {
     let envelope = signal.envelope();
-    match parsed.out.as_str() {
+    match out {
         "-" => println!("{envelope}"),
         path => {
             if let Err(e) = std::fs::write(path, envelope + "\n") {
@@ -80,8 +78,39 @@ fn main() {
             }
         }
     }
-    if let Some(secs) = parsed.interval {
-        eprintln!("loop mode ({secs}s cadence) lands with eventbusd transport");
-        exit(0);
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let parsed = parse_args(&args);
+    if parsed.node == "unknown" {
+        eprintln!("usage: fleet-daemon --node <name> [--out <path>] [--interval <secs>]");
+        exit(2);
+    }
+
+    let now = now_unix();
+    let mut leases = LeaseTable::new();
+    let subject = format!("node:{}", parsed.node);
+    if let Err(LeaseError::Held {
+        holder,
+        expires_at_unix,
+    }) = leases.acquire(&subject, &parsed.node, now, 300)
+    {
+        eprintln!("node lease held by {holder} until {expires_at_unix}: duplicate daemon?");
+        exit(3);
+    }
+
+    emit(&HealthSignal::new(&parsed.node, now), &parsed.out);
+    let Some(interval) = parsed.interval else {
+        return;
+    };
+
+    // Loop mode: re-emit and renew the node lease each tick. Stop is
+    // by supervisor signal (the watchdog doctrine owns the lifecycle).
+    loop {
+        std::thread::sleep(Duration::from_secs(interval));
+        let now = now_unix();
+        let _ = leases.acquire(&subject, &parsed.node, now, 300);
+        emit(&HealthSignal::new(&parsed.node, now), &parsed.out);
     }
 }
