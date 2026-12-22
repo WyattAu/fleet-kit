@@ -157,3 +157,39 @@ mod tests {
         assert!(table.is_empty());
     }
 }
+
+#[cfg(test)]
+mod skew_tests {
+    //! REQ-FLEET-001 under clock skew: leases survive backward jumps
+    //! (an NTP correction never extends or transfers a lease), and
+    //! expiry is exact at the boundary.
+
+    use super::*;
+
+    #[test]
+    fn backward_time_jump_keeps_holder_live() {
+        let mut table = LeaseTable::new();
+        table
+            .acquire("estate.yml", "session-a", 5000, 600)
+            .expect("acquire");
+        // NTP correction moves the clock backward; the original holder
+        // must still be live (its expiry was stamped against the old now).
+        assert!(table.held_by("estate.yml", "session-a", 4000));
+        assert!(matches!(
+            table.acquire("estate.yml", "session-b", 4000, 600),
+            Err(LeaseError::Held { .. })
+        ));
+    }
+
+    #[test]
+    fn expiry_is_exact_at_the_boundary() {
+        let mut table = LeaseTable::new();
+        table
+            .acquire("estate.yml", "session-a", 1000, 600)
+            .expect("acquire");
+        // now == expiry means the TTL is fully consumed: reclaim wins.
+        assert!(table.held_by("estate.yml", "session-a", 1599));
+        assert!(!table.held_by("estate.yml", "session-a", 1600));
+        assert!(table.acquire("estate.yml", "session-b", 1600, 600).is_ok());
+    }
+}
