@@ -160,6 +160,7 @@ mod tests {
 
 #[cfg(test)]
 mod skew_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     //! REQ-FLEET-001 under clock skew: leases survive backward jumps
     //! (an NTP correction never extends or transfers a lease), and
     //! expiry is exact at the boundary.
