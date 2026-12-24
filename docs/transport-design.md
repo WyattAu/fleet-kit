@@ -45,3 +45,17 @@ clones, deterministic ordering.
 `Event` impl for `HealthSignal` + one in-process bus test: publish,
 subscribe, receive, assert the envelope round-trips. Then the loop
 cadence publishes instead of writing files.
+
+## Discovered facts (2026-12-23, services01 probe)
+
+- The deployed eventbusd serves **HTTP on services01:8080**; `/health`
+  returns `{"status":"pass"}` (HTTP 200). `/topics` is not a route —
+  the publish/query routes are read from the eventbusd source at
+  implementation time (first step of the increment).
+- Persistence: **SQLite** at `/opt/stacks/eventbusd/events.db`
+  (matching eventbus's `persistent_bus.rs`) — the durable store, 128KB
+  as of 2026-12-17.
+- fleet-daemon's transport feature targets
+  `http://services01.wyattau.internal:8080` (name resolution per the
+  access table); the daemon publishes health envelopes to the bus,
+  eventbusd persists them.
