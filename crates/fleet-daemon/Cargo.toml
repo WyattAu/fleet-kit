@@ -10,7 +10,11 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+eventbus-kit = { path = "../../../eventbus" }
 fleet-kit = { path = "../fleet-kit" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true
